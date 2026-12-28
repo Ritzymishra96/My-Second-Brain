@@ -1,0 +1,6 @@
+{
+  "name": "My Second Brain",
+  "description": "One trusted personal workspace for daily tasks, a five-folder notes library, sleep habit tracking, Saturday weekly reviews, and clear AI boundaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,346 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeKey(val) {
+      return val is string && val.size() == 5 && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidFolder(val) {
+      return val in ['journal', 'projects', 'areas', 'resources', 'archive'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    // Validation blueprints (mirrored from firebase-blueprint.json)
+    function isValidTask(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'scheduledDate', 'status',
+          'blockerNote', 'folder', 'sourceReviewId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'scheduledDate', 'status',
+          'blockerNote', 'folder', 'sourceReviewId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidDateKey(data.scheduledDate)
+        && data.status in ['open', 'done', 'not_done']
+        && data.blockerNote is string && data.blockerNote.size() <= 160
+        && isValidFolder(data.folder)
+        && data.sourceReviewId is string && (data.sourceReviewId.size() == 0 || isValidDateKey(data.sourceReviewId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyLog(data, userId, dateId) {
+      return data.keys().hasAll(['ownerId', 'date', 'comment', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'comment', 'sleepHours', 'energy', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId
+        && isValidDateKey(data.date) && data.date == dateId
+        && data.comment is string && data.comment.size() <= 400
+        && (!('sleepHours' in data) || (data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24))
+        && (!('energy' in data) || (data.energy is number && data.energy >= 1 && data.energy <= 5))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'folder', 'content',
+          'noteDate', 'tags', 'pinned', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'folder', 'content',
+          'noteDate', 'tags', 'pinned', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidFolder(data.folder)
+        && data.content is string && data.content.size() <= 20000
+        && isValidDateKey(data.noteDate)
+        && data.tags is list && data.tags.size() <= 8
+        && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 40))
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, userId, weekId) {
+      return data.keys().hasAll([
+          'ownerId', 'weekStart', 'weekEnd', 'didWell', 'skipped',
+          'oneThingNextWeek', 'decisionSent', 'decisionTaskId',
+          'savedToJournalNoteId', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'weekStart', 'weekEnd', 'didWell', 'skipped',
+          'oneThingNextWeek', 'decisionSent', 'decisionTaskId',
+          'savedToJournalNoteId', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId
+        && isValidDateKey(data.weekStart)
+        && isValidDateKey(data.weekEnd) && data.weekEnd == weekId
+        && data.weekStart <= data.weekEnd
+        && data.didWell is string && data.didWell.size() <= 4000
+        && data.skipped is string && data.skipped.size() <= 4000
+        && data.oneThingNextWeek is string && data.oneThingNextWeek.size() <= 500
+        && data.decisionSent is bool
+        && data.decisionTaskId is string && (data.decisionTaskId.size() == 0 || isValidId(data.decisionTaskId))
+        && data.savedToJournalNoteId is string && (data.savedToJournalNoteId.size() == 0 || isValidId(data.savedToJournalNoteId))
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasValidReviewLinksAfter(data, userId) {
+      return (data.decisionTaskId.size() == 0
+          || existsAfter(/databases/$(database)/documents/users/$(userId)/tasks/$(data.decisionTaskId)))
+        && (data.savedToJournalNoteId.size() == 0
+          || existsAfter(/databases/$(database)/documents/users/$(userId)/notes/$(data.savedToJournalNoteId)));
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'rulesNote', 'aiAllowedFolders', 'sleepTargetHours',
+          'sleepFloorNights', 'designFreezeUntil', 'completedMilestones',
+          'seeded', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'rulesNote', 'aiAllowedFolders', 'sleepTargetHours',
+          'sleepFloorNights', 'designFreezeUntil', 'completedMilestones',
+          'seeded', 'displayName', 'dailyRoutineTasks',
+          'dailyReminderEnabled', 'dailyReminderTime', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId
+        && data.rulesNote is string && data.rulesNote.size() <= 10000
+        && data.aiAllowedFolders is list && data.aiAllowedFolders.size() <= 5
+        && data.aiAllowedFolders.hasOnly(['journal', 'projects', 'areas', 'resources', 'archive'])
+        && data.sleepTargetHours is number && data.sleepTargetHours >= 4 && data.sleepTargetHours <= 12
+        && data.sleepFloorNights is number && data.sleepFloorNights >= 1 && data.sleepFloorNights <= 7
+        && data.designFreezeUntil is string && (data.designFreezeUntil.size() == 0 || isValidDateKey(data.designFreezeUntil))
+        && data.completedMilestones is list && data.completedMilestones.size() <= 8
+        && data.completedMilestones.hasOnly(['week1', 'weeks2to5', 'week6', 'weeks7to8'])
+        && data.seeded is bool
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && (!('dailyRoutineTasks' in data) || (
+          data.dailyRoutineTasks is list
+          && data.dailyRoutineTasks.size() <= 12
+          && (data.dailyRoutineTasks.size() == 0 || (data.dailyRoutineTasks[0] is string && data.dailyRoutineTasks[0].size() >= 1 && data.dailyRoutineTasks[0].size() <= 200))
+        ))
+        && (!('dailyReminderEnabled' in data) || data.dailyReminderEnabled is bool)
+        && (!('dailyReminderTime' in data) || isValidTimeKey(data.dailyReminderTime))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // User-private Second Brain collections
+    match /users/{userId} {
+      allow read, write: if false;
+
+      // 1. Daily tasks
+      match /tasks/{taskId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidTask(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().sourceReviewId == existing().sourceReviewId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['blockerNote', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'scheduledDate', 'status', 'blockerNote', 'folder', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 2. Daily logs (1 comment + sleep/energy per YYYY-MM-DD)
+      match /dailyLogs/{dateId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidDateKey(dateId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidDateKey(dateId)
+          && isValidDailyLog(incoming(), userId, dateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidDateKey(dateId)
+          && isValidDailyLog(incoming(), userId, dateId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().date == existing().date
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['comment', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['sleepHours', 'energy', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['comment', 'sleepHours', 'energy', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidDateKey(dateId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 3. Five-folder long-term notes library
+      match /notes/{noteId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(noteId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['folder', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'folder', 'content', 'noteDate', 'tags', 'pinned', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 4. Saturday weekly reviews
+      match /reviews/{weekId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidDateKey(weekId)
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidDateKey(weekId)
+          && isValidReview(incoming(), userId, weekId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidReviewLinksAfter(incoming(), userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidDateKey(weekId)
+          && isValidReview(incoming(), userId, weekId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().weekStart == existing().weekStart
+          && incoming().weekEnd == existing().weekEnd
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().decisionTaskId == existing().decisionTaskId
+            || incoming().decisionTaskId.size() == 0
+            || existsAfter(/databases/$(database)/documents/users/$(userId)/tasks/$(incoming().decisionTaskId))
+          )
+          && (
+            incoming().savedToJournalNoteId == existing().savedToJournalNoteId
+            || incoming().savedToJournalNoteId.size() == 0
+            || existsAfter(/databases/$(database)/documents/users/$(userId)/notes/$(incoming().savedToJournalNoteId))
+          )
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['didWell', 'skipped', 'oneThingNextWeek', 'completed', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['oneThingNextWeek', 'decisionSent', 'decisionTaskId', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['savedToJournalNoteId', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['didWell', 'skipped', 'oneThingNextWeek', 'decisionSent', 'decisionTaskId', 'savedToJournalNoteId', 'completed', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidDateKey(weekId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 5. Preferences (One-page Rules, AI folder allowlist, sleep targets, timeline)
+      match /settings/{docId} {
+        allow get: if isVerifiedOwner(userId)
+          && docId == 'preferences'
+          && (resource == null || existing().ownerId == request.auth.uid);
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId)
+          && docId == 'preferences'
+          && isValidPreferences(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && docId == 'preferences'
+          && isValidPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['rulesNote', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['aiAllowedFolders', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['sleepTargetHours', 'sleepFloorNights', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['designFreezeUntil', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['completedMilestones', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'dailyRoutineTasks', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'dailyRoutineTasks', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'dailyRoutineTasks', 'sleepTargetHours', 'sleepFloorNights', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['dailyReminderEnabled', 'dailyReminderTime', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'dailyRoutineTasks', 'sleepTargetHours', 'sleepFloorNights',
+              'dailyReminderEnabled', 'dailyReminderTime', 'updatedAt'
+            ])
+          );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "Task": {
+      "title": "Task",
+      "description": "A single daily task with completion state (open, done, or not_done) and optional blocker note.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the task owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Short action description for the task."
+        },
+        "scheduledDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "ISO local date the task belongs to (YYYY-MM-DD)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "done", "not_done"],
+          "description": "open = pending, done = completed tick, not_done = cleared without doing it."
+        },
+        "blockerNote": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional blocker or short task comment such as travel or fever."
+        },
+        "folder": {
+          "type": "string",
+          "enum": ["journal", "projects", "areas", "resources", "archive"],
+          "description": "Associated Second Brain folder."
+        },
+        "sourceReviewId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional review document ID if created from a Saturday weekly review decision."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was last updated."
+        }
+      },
+      "required": ["ownerId", "title", "scheduledDate", "status", "blockerNote", "folder", "sourceReviewId", "createdAt", "updatedAt"]
+    },
+    "DailyLog": {
+      "title": "DailyLog",
+      "description": "One daily comment plus date-stamped sleep hours and optional energy rating.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Date key matching the document ID (YYYY-MM-DD)."
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Single daily comment, e.g. Sleep 7, Energy 3."
+        },
+        "sleepHours": {
+          "type": "number",
+          "description": "Optional hours slept for this date (0 to 24)."
+        },
+        "energy": {
+          "type": "number",
+          "description": "Optional energy level from 1 to 5."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the daily log was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the daily log was last updated."
+        }
+      },
+      "required": ["ownerId", "date", "comment", "createdAt", "updatedAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "A long-term reference note stored in one of the five Second Brain folders.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Clear note title for finding facts in under a minute."
+        },
+        "folder": {
+          "type": "string",
+          "enum": ["journal", "projects", "areas", "resources", "archive"],
+          "description": "One home folder for this note."
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "Plain-text or markdown body content."
+        },
+        "noteDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Associated date (YYYY-MM-DD)."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 8 short keywords for fast retrieval."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the note is pinned inside its folder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the note was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the note was last updated."
+        }
+      },
+      "required": ["ownerId", "title", "folder", "content", "noteDate", "tags", "pinned", "createdAt", "updatedAt"]
+    },
+    "WeeklyReview": {
+      "title": "WeeklyReview",
+      "description": "Saturday 10-minute review answering three questions and sending one decision back to the daily list.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "weekStart": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Start date of the reviewed week (Sunday YYYY-MM-DD)."
+        },
+        "weekEnd": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Saturday end date of the reviewed week (YYYY-MM-DD)."
+        },
+        "didWell": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Answer to: What did I do?"
+        },
+        "skipped": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Answer to: What did I skip?"
+        },
+        "oneThingNextWeek": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Answer to: What is the one thing for next week?"
+        },
+        "decisionSent": {
+          "type": "boolean",
+          "description": "Whether the one decision was sent back to the daily list."
+        },
+        "decisionTaskId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Task document ID created from this review decision."
+        },
+        "savedToJournalNoteId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Journal note ID archived from this review."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether this Saturday review is marked complete."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["ownerId", "weekStart", "weekEnd", "didWell", "skipped", "oneThingNextWeek", "decisionSent", "decisionTaskId", "savedToJournalNoteId", "completed", "createdAt", "updatedAt"]
+    },
+    "Preferences": {
+      "title": "Preferences",
+      "description": "One-page Rules note, AI folder sharing allowlist, sleep target/floor, design freeze date, and timeline milestones.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "rulesNote": {
+          "type": "string",
+          "maxLength": 10000,
+          "description": "Personal one-page rules note governing what AI may read, edit, and never touch."
+        },
+        "aiAllowedFolders": {
+          "type": "array",
+          "description": "Explicitly chosen subset of the five folders allowed for future AI reading."
+        },
+        "sleepTargetHours": {
+          "type": "number",
+          "description": "Nightly sleep target in hours (default 7)."
+        },
+        "sleepFloorNights": {
+          "type": "number",
+          "description": "Minimum nights hitting target during a bad week (default 3)."
+        },
+        "designFreezeUntil": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Empty string or YYYY-MM-DD date until which system design stays frozen."
+        },
+        "completedMilestones": {
+          "type": "array",
+          "description": "Completed 8-week timeline milestone IDs."
+        },
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial starter folders/tasks were explicitly seeded."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional user profile display name overriding the Google account name."
+        },
+        "dailyRoutineTasks": {
+          "type": "array",
+          "description": "Up to 12 recurring daily routine task titles that can be loaded onto any day."
+        },
+        "dailyReminderEnabled": {
+          "type": "boolean",
+          "description": "Whether the in-app daily browser notification reminder is enabled."
+        },
+        "dailyReminderTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Preferred daily reminder time in 24-hour HH:MM format."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["ownerId", "rulesNote", "aiAllowedFolders", "sleepTargetHours", "sleepFloorNights", "designFreezeUntil", "completedMilestones", "seeded", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "User-private daily tasks with done, not_done, and blocker states."
+    },
+    "/users/{userId}/dailyLogs/{dateId}": {
+      "schema": { "$ref": "#/entities/DailyLog" },
+      "description": "User-private daily comment and sleep/energy record keyed by YYYY-MM-DD."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/Note" },
+      "description": "User-private long-term notes organized into Journal, Projects, Areas, Resources, and Archive."
+    },
+    "/users/{userId}/reviews/{weekId}": {
+      "schema": { "$ref": "#/entities/WeeklyReview" },
+      "description": "User-private Saturday weekly reviews keyed by Saturday YYYY-MM-DD."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/Preferences" },
+      "description": "User-private rules, folder sharing boundaries, sleep goals, and 8-week rollout state (docId: preferences)."
+    }
+  }
+}
